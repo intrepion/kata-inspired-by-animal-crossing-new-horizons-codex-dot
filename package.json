@@ -9,9 +9,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "coverage:report": "vitest run --coverage.enabled=true --coverage.provider=istanbul --coverage.include='src/**/*.{ts,js}' --coverage.exclude='src/**/*.d.ts' --coverage.exclude=src/vendor/** --coverage.reporter=text --coverage.reporter=text-summary"
   },
   "devDependencies": {
+    "@vitest/coverage-istanbul": "5.1.0",
+    "jsdom": "29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3"
