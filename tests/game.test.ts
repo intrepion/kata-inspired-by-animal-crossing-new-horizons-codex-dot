@@ -61,3 +61,80 @@ it('allows reclaiming a decoration at the advertised 110-unit reach boundary',()
  s=command(s,{type:'move',x:580,y:285}).state;s=command(s,{type:'craft',kind:'bench'}).state;s=command(s,{type:'move',x:520,y:480}).state;s=command(s,{type:'place',kind:'bench',x:520,y:520}).state;
  const id=s.decorations[0].id;s=command(s,{type:'move',x:410,y:520}).state;expect(command(s,{type:'reclaim',id}).state.bag.bench).toBe(1);
 });
+
+it('rejects a move into the pond or to non-finite coordinates', () => {
+  const state = createGame();
+  for (const [x, y] of [[895, 335], [NaN, 480], [520, Infinity]]) {
+    expect(command(state, {type: 'move', x, y}).state).toEqual(state);
+  }
+});
+
+it('guards craft and placement without losing materials or an existing island', () => {
+  const state = createGame();
+  state.bag.wood = 4;
+  state.bag.stone = 2;
+  expect(command(state, {type: 'craft', kind: 'bench'})).toEqual({
+    state, message: 'Visit the worktable to craft.',
+  });
+  expect(command(state, {type: 'place', kind: 'bench', x: 520, y: 520})).toEqual({
+    state, message: 'Craft this decoration first.',
+  });
+
+  const full = structuredClone(state);
+  full.bag.bench = 1;
+  full.decorations = Array.from({length: 500}, (_, index) => ({
+    id: index + 1, kind: 'bench', x: 500 + index % 20, y: 500 + Math.floor(index / 20),
+  }));
+  full.nextId = 501;
+  expect(command(full, {type: 'place', kind: 'bench', x: 520, y: 550})).toEqual({
+    state: full, message: 'Your island has 500 decorations. Pick one up before placing another.',
+  });
+  full.player = {x: 830, y: 535};
+  expect(command(full, {type: 'reclaim', id: 1})).toEqual({
+    state: full, message: 'Walk closer to pick it up.',
+  });
+});
+
+it('keeps repeated fish catches but only the first collection record and trades one fish at a time', () => {
+  const start = createGame();
+  expect(command(start, {type: 'catch', species: 'Not an island fish'})).toEqual({
+    state: start, message: 'Unknown fish. Nothing changed.',
+  });
+  const first = command(start, {type: 'catch', species: 'Sunfin'}).state;
+  const caught = command(first, {type: 'catch', species: 'Sunfin'}).state;
+  expect(caught).toMatchObject({catches: 2, bag: {fish: 2}, collection: ['Sunfin']});
+  expect(command(caught, {type: 'sell'}).state).toEqual(caught);
+  const atBench = command(caught, {type: 'move', x: 580, y: 285}).state;
+  const soldOne = command(atBench, {type: 'sell'}).state;
+  expect(soldOne.bag).toMatchObject({fish: 1, shells: 23});
+  const soldBoth = command(soldOne, {type: 'sell'}).state;
+  expect(soldBoth.bag).toMatchObject({fish: 0, shells: 31});
+  expect(command(soldBoth, {type: 'sell'})).toEqual({
+    state: soldBoth, message: 'Catch a fish first, then trade it for shells.',
+  });
+});
+
+it('guards distance and missing gifts, then changes dialogue only once the neighbor is helped', () => {
+  const state = createGame();
+  expect(command(state, {type: 'rest'}).state).toEqual(state);
+  expect(command(state, {type: 'talk', id: 'mallow'}).message).toBe('Walk closer to say hello.');
+  expect(command(state, {type: 'fulfill', id: 'mallow'}).message).toBe('Walk closer to share a gift.');
+  const close = command(state, {type: 'move', x: 830, y: 535}).state;
+  expect(command(close, {type: 'talk', id: 'mallow'}).message).toMatch(/collect quiet moments/);
+  expect(command(close, {type: 'fulfill', id: 'mallow'})).toEqual({
+    state: close, message: 'Mallow needs 1 fish.',
+  });
+  const caught = command(close, {type: 'catch', species: 'Sunfin'}).state;
+  const gifted = command(caught, {type: 'fulfill', id: 'mallow'}).state;
+  expect(gifted.friendships.mallow).toBe(1);
+  expect(command(gifted, {type: 'talk', id: 'mallow'}).message).toMatch(/come say hello again tomorrow/i);
+});
+
+it('does not craft at the worktable with only part of the recipe', () => {
+  const state = createGame();
+  state.player = {x: 580, y: 345};
+  state.bag.wood = 4;
+  expect(command(state, {type: 'craft', kind: 'bench'})).toEqual({
+    state, message: 'A few more materials, then we can make it!',
+  });
+});

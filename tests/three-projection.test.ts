@@ -15,3 +15,12 @@ describe('3D island ground picking',()=>{it('maps screen points back to the same
   }
  }
 });});
+
+it('does not pick ground through a camera pointing away from the island', () => {
+  const camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 100);
+  camera.position.set(6, 4, 5);
+  camera.lookAt(6, 8, 4);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  expect(islandGroundPoint(camera, 600, 425, 1200, 850)).toBeNull();
+});
