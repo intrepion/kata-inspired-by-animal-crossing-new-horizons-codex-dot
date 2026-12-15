@@ -13,3 +13,9 @@ it('rejects forged collection, duplicate records, unknown furniture and invalid 
 it('migrates pre-rod saves without taking away the previously available fishing rod',()=>{
  const s=createGame();const old=JSON.parse(encodeSave(s));delete old.bag.rod;const loaded=decodeSave(JSON.stringify(old));expect(loaded.ok).toBe(true);if(loaded.ok){expect(loaded.state.bag.rod).toBe(1);expect(loaded.state.player).toEqual(s.player);}
 });
+
+it('rejects an oversized save before it attempts to parse the contents', () => {
+  expect(decodeSave(' '.repeat(200_001))).toEqual({
+    ok: false, error: 'This file is too large to be an island save.',
+  });
+});

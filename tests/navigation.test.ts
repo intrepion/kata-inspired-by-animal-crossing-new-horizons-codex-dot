@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {createGame,resources,neighbors,home,workshop,fishingSpot,distance} from '../src/game';
+import {command,createGame,resources,neighbors,home,workshop,fishingSpot,distance} from '../src/game';
 import {routeTo,canMove,clear} from '../src/navigation';
 function follow(s:ReturnType<typeof createGame>,target:{x:number;y:number}){
  const path=routeTo(s,target);expect(path).not.toBeNull();
@@ -24,4 +24,47 @@ it('supports the gather, craft, place, talk and fishing loop with persisted prog
  follow(s,neighbors[0]);s=command(s,{type:'talk',id:'pip'}).state;expect(s.welcomed).toBe(true);
  follow(s,fishingSpot);const r=new Rod();r.equipped=!!s.bag.rod;r.cast(s,{x:1,y:0});expect(r.line?.target).toBe(0);while(r.line!.elapsed<r.line!.biteAt+.01)r.tick(.01);s=r.reel(s).state;expect(s.bag.fish).toBe(1);
  expect(decodeSave(encodeSave(s))).toEqual({ok:true,state:s});
+});
+
+it('pays for a reachable shell gathering spot once per island day', () => {
+  const state = createGame();
+  const shell = resources.find((spot) => spot.id === 'shell-1')!;
+  expect(follow(state, shell)).toBeLessThanOrEqual(75);
+  const gathered = command(state, {type: 'gather', id: shell.id}).state;
+  expect(gathered.bag.shells).toBe(state.bag.shells + 3);
+  expect(gathered.gathered).toContain(shell.id);
+  expect(command(gathered, {type: 'gather', id: shell.id}).state).toEqual(gathered);
+  follow(gathered, home);
+  const tomorrow = command(gathered, {type: 'rest'}).state;
+  expect(tomorrow.day).toBe(state.day + 1);
+  expect(follow(tomorrow, shell)).toBeLessThanOrEqual(75);
+  expect(command(tomorrow, {type: 'gather', id: shell.id}).state.bag.shells).toBe(state.bag.shells + 6);
+});
+
+it('reports no safe first step from a legacy position inside opposing scenery', () => {
+  const state = createGame();
+  const {x, y} = state.player;
+  state.decorations = [[-15, 0], [15, 0], [0, -15], [0, 15]].map(([dx, dy], i) => ({
+    id: i + 1, kind: 'bench', x: x + dx, y: y + dy,
+  }));
+  state.nextId = 5;
+  expect(clear(state, state.player)).toBe(false);
+  expect(routeTo(state, workshop)).toBeNull();
+  expect(state.player).toEqual({x, y});
+});
+
+it('does not return an unusably distant waypoint for a destination behind a continuous fence', () => {
+  const state = createGame();
+  state.player = {x: 260, y: 500};
+  const center = {x: 625, y: 480};
+  // Adjacent posts are about 51 units apart: individually placeable, but their
+  // 30-unit blocking radii overlap around the whole fence.
+  state.decorations = Array.from({length: 16}, (_, i) => {
+    const angle = i * Math.PI / 8;
+    return {id: i + 1, kind: 'sign', x: center.x + 130 * Math.cos(angle), y: center.y + 130 * Math.sin(angle)};
+  });
+  state.nextId = 17;
+  expect(clear(state, state.player)).toBe(true);
+  expect(routeTo(state, center)).toBeNull();
+  expect(state.player).toEqual({x:260, y:500});
 });

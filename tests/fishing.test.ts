@@ -19,3 +19,19 @@ it('late, missed, cancelled and interrupted casts award nothing and old saves st
  r.cast(s,{x:1,y:0});r.cancel();expect(r.reel(s).state).toEqual(s);
  const save=decodeSave(encodeSave(s));expect(save.ok&&save.state).toEqual(s);expect(save.ok&&'line' in save.state).toBe(false);
 });
+
+it('rejects invalid aim and lets the player retrieve an untargeted bobber without earning fish', () => {
+  const state = dock();
+  const rod = new Rod();
+  rod.equipped = true;
+  for (const facing of [{x: 0, y: 0}, {x: Infinity, y: 0}]) {
+    expect(rod.cast(state, facing)).toBe('Face the pond before casting.');
+    expect(rod.line).toBeNull();
+  }
+  expect(rod.cast({...state, player: {x: 1010, y: 375}}, {x: -1, y: 0})).toMatch(/outside the fish’s view/);
+  expect(linePhase(rod.line!)).toBe('waiting');
+  expect(rod.reel(state)).toEqual({
+    state, message: 'Line retrieved. Try casting in front of a fish shadow.',
+  });
+  expect(rod.line).toBeNull();
+});
